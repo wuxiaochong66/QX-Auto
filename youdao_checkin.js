@@ -12,8 +12,16 @@ const cookie = $prefs.valueForKey('youdao_cookie');
 const base = 'https://note.youdao.com';
 
 function hasLoginCookie(value) {
-  return /(?:^|;\s*)YNOTE_SESS=/.test(value || '') &&
-    /(?:^|;\s*)YNOTE_LOGIN=/.test(value || '');
+  const text = value || '';
+  return /(?:^|;\s*)YNOTE_LOGIN=/.test(text) &&
+    /(?:^|;\s*)YNOTE_PERS=/.test(text);
+}
+
+function cookieFields(value) {
+  return (value || '').split(';').map(part => {
+    const i = part.indexOf('=');
+    return i > 0 ? part.slice(0, i).trim() : '';
+  }).filter(Boolean).join(', ');
 }
 
 // QX 重写调用时提供 $request；捕获 Cookie 并结束，不执行签到。
@@ -23,12 +31,12 @@ if (typeof $request !== 'undefined' && $request && $request.headers) {
   if (capturedCookie && capturedCookie.trim()) {
     const value = capturedCookie.trim();
     if (!hasLoginCookie(value)) {
-      $notify('有道云 Cookie', 'Cookie 不完整，未覆盖', '请在有道云已登录页面发起请求，Cookie 需包含 YNOTE_SESS 和 YNOTE_LOGIN。');
+      $notify('有道云 Cookie', 'Cookie 不完整，未覆盖', `需包含 YNOTE_PERS 和 YNOTE_LOGIN；当前字段：${cookieFields(value) || '无'}`);
     } else if (value === cookie) {
       // 与已保存的 Cookie 相同，不重复提示。
     } else {
       const saved = $prefs.setValueForKey(value, 'youdao_cookie');
-      if (saved) $notify('有道云 Cookie', '已在本机更新 Cookie', '签到任务将读取此 Cookie。');
+      if (saved) $notify('有道云 Cookie', '已在本机更新 Cookie', `字段：${cookieFields(value)}`);
       else $notify('有道云 Cookie', '保存失败', '请检查 QX 本地存储。');
     }
   }
@@ -73,7 +81,7 @@ function post(url, currentCookie) {
 
 (async () => {
   if (!cookie) throw new Error('尚未捕获有道云 Cookie。请在 QX 中启用重写，登录/刷新有道云笔记后再运行签到。');
-  if (!hasLoginCookie(cookie)) throw new Error('已保存的 Cookie 缺少 YNOTE_SESS 或 YNOTE_LOGIN。请重新登录有道云并刷新请求，捕获完整 Cookie。');
+  if (!hasLoginCookie(cookie)) throw new Error(`已保存的 Cookie 缺少 YNOTE_PERS 或 YNOTE_LOGIN。请重新登录有道云并刷新请求；当前字段：${cookieFields(cookie) || '无'}`);
 
   // 刷新签到会话 Cookie
   const session = await request({
@@ -87,11 +95,11 @@ function post(url, currentCookie) {
 
   // 同步每日活动状态，再提交签到
   const sync = await post(`${base}/yws/api/daupromotion?method=sync`, activeCookie);
-  if (sync.statusCode === 401) throw new Error('活动同步失败：HTTP 401。Cookie 可能已过期或不完整，请重新登录有道云并刷新页面捕获新的 Cookie。');
+  if (sync.statusCode === 401) throw new Error(`活动同步失败：HTTP 401。Cookie 可能已过期或不完整，请重新登录有道云并刷新页面捕获新的 Cookie。Cookie 字段：${cookieFields(activeCookie) || '无'}`);
   if (sync.statusCode < 200 || sync.statusCode >= 300) throw new Error(`活动同步失败：HTTP ${sync.statusCode}`);
 
   const result = await post(`${base}/yws/mapi/user?method=checkin`, activeCookie);
-  if (result.statusCode === 401) throw new Error('签到请求失败：HTTP 401。Cookie 可能已过期或不完整，请重新登录有道云并刷新页面捕获新的 Cookie。');
+  if (result.statusCode === 401) throw new Error(`签到请求失败：HTTP 401。Cookie 可能已过期或不完整，请重新登录有道云并刷新页面捕获新的 Cookie。Cookie 字段：${cookieFields(activeCookie) || '无'}`);
   if (result.statusCode < 200 || result.statusCode >= 300) throw new Error(`签到请求失败：HTTP ${result.statusCode}`);
 
   let body;
