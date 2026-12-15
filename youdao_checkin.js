@@ -1,7 +1,12 @@
 /*
  * 有道云笔记每日签到（Quantumult X）
- * Cookie 由 youdao_cookie_capture.js 捕获并保存在 Quantumult X 本地偏好设置中。
+ * 同一份脚本用于重写捕获 Cookie 和每日定时签到，Cookie 保存在本机偏好设置中。
  * 不要将 Cookie 写入脚本文件或提交到仓库。
+ *
+[rewrite_local]
+^https:\/\/note\.youdao\.com\/ url script-request-header https://raw.githubusercontent.com/wuxiaochong66/QX-Auto/refs/heads/main/youdao_checkin.js
+[mitm]
+hostname = note.youdao.com
  */
 const cookie = $prefs.valueForKey('youdao_cookie');
 const base = 'https://note.youdao.com';
