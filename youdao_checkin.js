@@ -4,7 +4,7 @@
  * 不要将 Cookie 写入脚本文件或提交到仓库。
  *
 [rewrite_local]
-^https:\/\/note\.youdao\.com\/ url script-request-header https://raw.githubusercontent.com/wuxiaochong66/QX-Auto/refs/heads/main/youdao_checkin.js
+^https:\/\/note\.youdao\.com\/yws\/ url script-request-header https://raw.githubusercontent.com/wuxiaochong66/QX-Auto/refs/heads/main/youdao_checkin.js
 [mitm]
 hostname = note.youdao.com
  */
@@ -14,7 +14,21 @@ const base = 'https://note.youdao.com';
 function hasLoginCookie(value) {
   const text = value || '';
   return /(?:^|;\s*)YNOTE_LOGIN=/.test(text) &&
-    /(?:^|;\s*)YNOTE_PERS=/.test(text);
+    /(?:^|;\s*)YNOTE_(?:PERS|SESS)=/.test(text);
+}
+
+function cookieMap(value) {
+  const map = {};
+  (value || '').split(';').forEach(part => {
+    const i = part.indexOf('=');
+    if (i > 0) map[part.slice(0, i).trim()] = part.slice(i + 1).trim();
+  });
+  return map;
+}
+
+function mergeCookieStrings(current, incoming) {
+  const map = Object.assign(cookieMap(current), cookieMap(incoming));
+  return Object.keys(map).map(key => `${key}=${map[key]}`).join('; ');
 }
 
 function cookieFields(value) {
@@ -30,13 +44,14 @@ if (typeof $request !== 'undefined' && $request && $request.headers) {
   const capturedCookie = requestHeaders.Cookie || requestHeaders.cookie;
   if (capturedCookie && capturedCookie.trim()) {
     const value = capturedCookie.trim();
-    if (!hasLoginCookie(value)) {
-      $notify('有道云 Cookie', 'Cookie 不完整，未覆盖', `需包含 YNOTE_PERS 和 YNOTE_LOGIN；当前字段：${cookieFields(value) || '无'}`);
-    } else if (value === cookie) {
+    const merged = mergeCookieStrings(cookie, value);
+    if (!hasLoginCookie(merged)) {
+      $notify('有道云 Cookie', 'Cookie 不完整，未保存', `需包含 YNOTE_SESS（或 YNOTE_PERS）和 YNOTE_LOGIN；当前字段：${cookieFields(merged) || '无'}`);
+    } else if (merged === cookie) {
       // 与已保存的 Cookie 相同，不重复提示。
     } else {
-      const saved = $prefs.setValueForKey(value, 'youdao_cookie');
-      if (saved) $notify('有道云 Cookie', '已在本机更新 Cookie', `字段：${cookieFields(value)}`);
+      const saved = $prefs.setValueForKey(merged, 'youdao_cookie');
+      if (saved) $notify('有道云 Cookie', '已在本机更新 Cookie', `字段：${cookieFields(merged)}`);
       else $notify('有道云 Cookie', '保存失败', '请检查 QX 本地存储。');
     }
   }
@@ -81,11 +96,11 @@ function post(url, currentCookie) {
 
 (async () => {
   if (!cookie) throw new Error('尚未捕获有道云 Cookie。请在 QX 中启用重写，登录/刷新有道云笔记后再运行签到。');
-  if (!hasLoginCookie(cookie)) throw new Error(`已保存的 Cookie 缺少 YNOTE_PERS 或 YNOTE_LOGIN。请重新登录有道云并刷新请求；当前字段：${cookieFields(cookie) || '无'}`);
+  if (!hasLoginCookie(cookie)) throw new Error(`已保存的 Cookie 缺少 YNOTE_SESS/YNOTE_PERS 或 YNOTE_LOGIN。请重新登录有道云并刷新请求；当前字段：${cookieFields(cookie) || '无'}`);
 
   // 刷新签到会话 Cookie
   const session = await request({
-    url: `${base}/login/acc/pe/getsess?product=YNOTE`,
+    url: 'http://note.youdao.com/login/acc/pe/getsess?product=YNOTE',
     method: 'GET',
     headers: { Cookie: cookie, 'User-Agent': 'Mozilla/5.0' }
   });
