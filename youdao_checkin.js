@@ -1,10 +1,22 @@
 /*
  * 有道云笔记每日签到（Quantumult X）
- * 使用方法：将 YOUR_COOKIE_HERE 替换为自己账号请求头中的 Cookie；不要分享此文件。
- * 任务建议：每天运行一次，例如 5 8 * * *。
+ * Cookie 由 youdao_cookie_capture.js 捕获并保存在 Quantumult X 本地偏好设置中。
+ * 不要将 Cookie 写入脚本文件或提交到仓库。
  */
-const cookie = 'YOUR_COOKIE_HERE';
+const cookie = $prefs.valueForKey('youdao_cookie');
 const base = 'https://note.youdao.com';
+
+// QX 重写调用时提供 $request；捕获 Cookie 并结束，不执行签到。
+if (typeof $request !== 'undefined' && $request && $request.headers) {
+  const requestHeaders = $request.headers;
+  const capturedCookie = requestHeaders.Cookie || requestHeaders.cookie;
+  if (capturedCookie && capturedCookie.trim()) {
+    const saved = $prefs.setValueForKey(capturedCookie.trim(), 'youdao_cookie');
+    if (saved) $notify('有道云 Cookie', '已在本机更新 Cookie', '签到任务将读取此 Cookie。');
+    else $notify('有道云 Cookie', '保存失败', '请检查 QX 本地存储。');
+  }
+  $done({});
+} else {
 
 function request(options) {
   return new Promise((resolve, reject) => {
@@ -43,7 +55,7 @@ function post(url, currentCookie) {
 }
 
 (async () => {
-  if (!cookie || cookie === 'YOUR_COOKIE_HERE') throw new Error('请先在脚本中填入有道云笔记 Cookie');
+  if (!cookie) throw new Error('尚未捕获有道云 Cookie。请在 QX 中启用重写，登录/刷新有道云笔记后再运行签到。');
 
   // 刷新签到会话 Cookie
   const session = await request({
@@ -70,3 +82,4 @@ function post(url, currentCookie) {
 })().catch(error => {
   $notify('有道云笔记签到失败', '', String(error));
 }).finally(() => $done());
+}
