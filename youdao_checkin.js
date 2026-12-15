@@ -77,7 +77,17 @@ function post(url, currentCookie) {
   try { body = JSON.parse(result.body || '{}'); } catch (_) { body = { raw: result.body || '' }; }
   const detail = typeof body === 'object' ? JSON.stringify(body) : String(body);
   if (body.error) throw new Error(`签到返回错误：${detail}`);
-  $notify('有道云笔记', '签到请求已完成', detail.slice(0, 500));
+  const toMB = bytes => {
+    const n = Number(bytes);
+    return Number.isFinite(n) ? `${Number((n / 1048576).toFixed(2))}MB` : '未知';
+  };
+  if (Number(body.success) === 1) {
+    $notify('有道云笔记签到成功', `本次获得 ${toMB(body.space)}`, `累计签到获得 ${toMB(body.total)}`);
+  } else if (Number(body.success) === 0) {
+    $notify('有道云笔记', '今天已经签到过了', `累计签到获得 ${toMB(body.total)}`);
+  } else {
+    $notify('有道云笔记', '签到接口已响应', detail.slice(0, 500));
+  }
 })().catch(error => {
   $notify('有道云笔记签到失败', '', String(error));
 }).finally(() => $done());
